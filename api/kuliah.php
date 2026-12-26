@@ -1,0 +1,70 @@
+<?php
+require_once __DIR__ . '/../config.php';
+
+$action = $_GET['action'] ?? '';
+$input  = json_decode(file_get_contents('php://input'), true) ?? [];
+
+function normalize_url(string $url): ?string {
+  $url = trim($url);
+  if ($url === '') return null;
+  if (!preg_match('#^https?://#i', $url)) {
+    $url = 'https://' . $url;
+  }
+  return filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
+}
+
+switch ($action) {
+  case 'list':
+    $stmt = $pdo->query("SELECT * FROM kuliah_notes ORDER BY id DESC");
+    json_out($stmt->fetchAll());
+
+  case 'add':
+    $content = trim($input['content'] ?? '');
+    if ($content === '') json_out(['error' => 'Tugas Kuliah wajib diisi'], 400);
+
+    $deadline = trim($input['deadline_date'] ?? '');
+    $deadline = preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadline) ? $deadline : null;
+
+    $course = trim($input['course_name'] ?? '');
+    $course = $course !== '' ? $course : null;
+
+    $uploadUrl = normalize_url($input['upload_url'] ?? '');
+
+    $stmt = $pdo->prepare(
+      "INSERT INTO kuliah_notes (content, deadline_date, course_name, upload_url)
+       VALUES (?, ?, ?, ?)"
+    );
+    $stmt->execute([$content, $deadline, $course, $uploadUrl]);
+    json_out(['id' => $pdo->lastInsertId()], 201);
+
+  case 'update':
+    $id = (int)($input['id'] ?? 0);
+    $content = trim($input['content'] ?? '');
+    if ($id <= 0 || $content === '') json_out(['error' => 'ID dan Tugas Kuliah wajib diisi'], 400);
+
+    $deadline = trim($input['deadline_date'] ?? '');
+    $deadline = preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadline) ? $deadline : null;
+
+    $course = trim($input['course_name'] ?? '');
+    $course = $course !== '' ? $course : null;
+
+    $uploadUrl = normalize_url($input['upload_url'] ?? '');
+
+    $stmt = $pdo->prepare(
+      "UPDATE kuliah_notes
+          SET content = ?, deadline_date = ?, course_name = ?, upload_url = ?
+        WHERE id = ?"
+    );
+    $stmt->execute([$content, $deadline, $course, $uploadUrl, $id]);
+    json_out(['ok' => true]);
+
+  case 'delete':
+    $id = (int)($input['id'] ?? 0);
+    if ($id <= 0) json_out(['error' => 'ID tidak valid'], 400);
+    $stmt = $pdo->prepare("DELETE FROM kuliah_notes WHERE id = ?");
+    $stmt->execute([$id]);
+    json_out(['ok' => true]);
+
+  default:
+    json_out(['error' => 'Invalid action'], 400);
+}
